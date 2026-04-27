@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>拍貼機</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --pink: #e8374b;
+    --pink-light: #fce4ec;
+    --pink-dark: #c92d3e;
+    --bg: #fafafa;
+    --card: #ffffff;
+    --text: #1a1a1a;
+    --muted: #888;
+    --border: #e0e0e0;
+    --radius: 12px;
+  }
+
+  body {
+    font-family: 'Hiragino Sans', 'Noto Sans TC', 'PingFang TC', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* ── SCREENS ── */
+  .screen { display: none; width: 100%; max-width: 480px; padding: 32px 24px; flex-direction: column; align-items: center; animation: fadeUp 0.35s ease; }
+  .screen.active { display: flex; }
+  @keyframes fadeUp { from { opacity:0; transform:translateY(12px); } to { opacity:1; transform:translateY(0); } }
+
+  /* ── START ── */
+  .logo { font-size: 36px; font-weight: 600; letter-spacing: -0.5px; margin-bottom: 6px; }
+  .logo span { color: var(--pink); }
+  .tagline { font-size: 13px; color: var(--muted); margin-bottom: 40px; }
+  .film-strip { display: flex; gap: 6px; margin-bottom: 40px; }
+  .film-cell { width: 44px; height: 60px; border-radius: 6px; border: 1.5px solid var(--border); overflow: hidden; position: relative; }
+  .film-cell::before, .film-cell::after { content:''; position:absolute; left:50%; transform:translateX(-50%); width:10px; height:8px; background:var(--bg); border-radius:2px; border:1.5px solid var(--border); }
+  .film-cell::before { top:-4px; } .film-cell::after { bottom:-4px; }
+  .film-cell-inner { width:100%; height:100%; }
+
+  /* ── UPLOAD ── */
+  .step-title { font-size: 20px; font-weight: 600; margin-bottom: 4px; align-self: flex-start; }
+  .step-sub { font-size: 13px; color: var(--muted); margin-bottom: 24px; align-self: flex-start; }
+  .upload-zone { width: 100%; border: 2px dashed var(--border); border-radius: var(--radius); padding: 40px 20px; text-align: center; cursor: pointer; transition: border-color 0.2s, background 0.2s; }
+  .upload-zone:hover { border-color: var(--pink); background: var(--pink-light); }
+  .upload-zone.has-file { border-color: var(--pink); border-style: solid; background: var(--pink-light); }
+  .upload-icon { font-size: 32px; margin-bottom: 10px; }
+  .upload-text { font-size: 14px; color: var(--muted); }
+  .upload-text strong { color: var(--pink); }
+  #frame-file { display: none; }
+  .frame-preview-wrap { width: 100%; display: none; flex-direction: column; align-items: center; gap: 12px; margin-top: 16px; }
+  .frame-preview-img { max-height: 200px; max-width: 100%; border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,0.1); }
+
+  /* ── SLOT EDITOR ── */
+  .editor-wrap { width: 100%; display: flex; gap: 16px; align-items: flex-start; }
+  .canvas-wrap { position: relative; flex-shrink: 0; }
+  #editor-canvas { border-radius: 8px; box-shadow: 0 4px 20px rgba(0,0,0,0.12); cursor: crosshair; display: block; }
+  .editor-panel { flex: 1; display: flex; flex-direction: column; gap: 12px; }
+  .panel-label { font-size: 11px; color: var(--muted); font-weight: 500; letter-spacing: 0.05em; text-transform: uppercase; }
+  .slot-list { display: flex; flex-direction: column; gap: 6px; max-height: 220px; overflow-y: auto; }
+  .slot-item { display: flex; align-items: center; justify-content: space-between; background: #f5f5f5; border-radius: 8px; padding: 8px 10px; font-size: 12px; }
+  .slot-item-num { width: 20px; height: 20px; border-radius: 50%; background: var(--pink); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; flex-shrink: 0; }
+  .slot-item-info { flex: 1; margin: 0 8px; color: var(--muted); }
+  .slot-del { border: none; background: transparent; color: #ccc; cursor: pointer; font-size: 16px; line-height: 1; padding: 0 2px; }
+  .slot-del:hover { color: var(--pink); }
+  .hint-box { background: #fff8e1; border-radius: 8px; padding: 10px 12px; font-size: 12px; color: #7a6200; border: 1px solid #ffe082; }
+  .shot-count-info { font-size: 13px; color: var(--muted); text-align: center; }
+  .shot-count-info strong { color: var(--text); }
+
+  /* ── SHOOT ── */
+  .prog-bar { display: flex; gap: 6px; margin-bottom: 16px; align-self: flex-start; }
+  .prog-pip { width: 28px; height: 5px; border-radius: 3px; background: var(--border); transition: background 0.3s; }
+  .prog-pip.done { background: var(--pink); }
+  .prog-pip.active { background: var(--pink); opacity: 0.5; animation: pipPulse 0.6s infinite alternate; }
+  @keyframes pipPulse { to { opacity: 1; } }
+  .cam-outer { width: 100%; background: #111; border-radius: 14px; overflow: hidden; position: relative; }
+  #cam-video { width: 100%; display: block; transform: scaleX(-1); }
+  #cam-canvas { display: none; }
+  .cam-no-access { width: 100%; aspect-ratio: 4/3; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 8px; color: #555; font-size: 13px; }
+  .flash-el { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; transition: opacity 0.05s; }
+  .cd-ring { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); width: 90px; height: 90px; border-radius: 50%; background: rgba(0,0,0,0.6); backdrop-filter: blur(6px); display: flex; align-items: center; justify-content: center; font-size: 46px; font-weight: 600; color: #fff; display: none; }
+  .thumb-row { display: flex; gap: 8px; margin-top: 10px; margin-bottom: 12px; align-self: flex-start; }
+  .thumb-cell { width: 54px; aspect-ratio: 4/3; border-radius: 6px; background: var(--border); border: 1.5px solid var(--border); overflow: hidden; display: flex; align-items: center; justify-content: center; font-size: 11px; color: var(--muted); }
+  .thumb-cell img { width: 100%; height: 100%; object-fit: cover; }
+  .thumb-cell.active { border-color: var(--pink); }
+
+  /* ── FALL ── */
+  #s-fall { background: var(--bg); min-height: 100vh; justify-content: center; }
+  .fall-title { font-size: 24px; font-weight: 600; margin-bottom: 4px; }
+  .fall-sub { font-size: 13px; color: var(--muted); margin-bottom: 28px; }
+  .falling-card { background: #fff; border-radius: 10px; padding: 10px; box-shadow: 0 12px 40px rgba(0,0,0,0.18); opacity: 0; }
+  .falling-card.drop { animation: dropIn 0.9s cubic-bezier(0.22,1,0.36,1) forwards; }
+  @keyframes dropIn { from { opacity:0; transform: translateY(-160px) rotate(-5deg); } to { opacity:1; transform: translateY(0) rotate(-1.5deg); } }
+  #fall-canvas { border-radius: 6px; display: block; max-width: 200px; max-height: 300px; }
+
+  /* ── COMPOSE ── */
+  #s-compose { align-items: flex-start; }
+  .compose-layout { display: flex; gap: 20px; width: 100%; align-items: flex-start; }
+  .compose-left { flex-shrink: 0; }
+  #compose-canvas { border-radius: 8px; box-shadow: 0 4px 20px rgba(0,0,0,0.1); max-height: 420px; display: block; }
+  .compose-right { flex: 1; display: flex; flex-direction: column; gap: 14px; }
+  .ctrl-label { font-size: 11px; color: var(--muted); font-weight: 500; letter-spacing: 0.05em; text-transform: uppercase; margin-bottom: 6px; }
+  .chip-row { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { padding: 5px 14px; border-radius: 999px; border: 1px solid var(--border); font-size: 12px; cursor: pointer; background: transparent; color: var(--text); transition: all 0.15s; }
+  .chip.on { background: var(--text); color: #fff; border-color: var(--text); }
+  input[type=range] { width: 100%; accent-color: var(--pink); }
+
+  /* ── BUTTONS ── */
+  .btn-main { background: var(--pink); color: #fff; border: none; border-radius: 999px; padding: 14px 32px; font-size: 15px; font-weight: 600; cursor: pointer; width: 100%; letter-spacing: 0.02em; transition: background 0.15s, transform 0.1s; }
+  .btn-main:hover { background: var(--pink-dark); }
+  .btn-main:active { transform: scale(0.97); }
+  .btn-main:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+  .btn-sub { background: transparent; color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: 11px 24px; font-size: 14px; cursor: pointer; width: 100%; transition: border-color 0.15s; }
+  .btn-sub:hover { border-color: var(--pink); color: var(--pink); }
+  .btn-gap { height: 8px; }
+
+  /* ── MISC ── */
+  .full-w { width: 100%; }
+  .center { text-align: center; }
+</style>
+</head>
+<body>
+
+<!-- ① START -->
+<div class="screen active" id="s-start">
+  <div class="film-strip">
+    <div class="film-cell"><div class="film-cell-inner" style="background:linear-gradient(160deg,#fce4ec,#f8bbd0);"></div></div>
+    <div class="film-cell"><div class="film-cell-inner" style="background:linear-gradient(160deg,#e3f2fd,#bbdefb);"></div></div>
+    <div class="film-cell"><div class="film-cell-inner" style="background:linear-gradient(160deg,#f3e5f5,#e1bee7);"></div></div>
+    <div class="film-cell"><div class="film-cell-inner" style="background:linear-gradient(160deg,#e8f5e9,#c8e6c9);"></div></div>
+  </div>
+  <div class="logo">拍<span>貼</span>機</div>
+  <div class="tagline">上傳你的相框・倒數拍照・帶走回憶</div>
+  <button class="btn-main" onclick="go('s-upload')">開始拍貼 ✦</button>
+</div>
+
+<!-- ② UPLOAD FRAME (auto-detect transparent slots) -->
+<div class="screen" id="s-upload">
+  <div class="step-title">上傳你的相框</div>
+  <div class="step-sub">系統自動偵測透明區域，作為拍照格子</div>
+
+  <div class="upload-zone full-w" id="upload-zone" onclick="document.getElementById('frame-file').click()">
+    <div class="upload-icon">🖼️</div>
+    <div class="upload-text"><strong>點此上傳 PNG 相框</strong><br>照片位置請保持透明背景，其餘為相框圖案</div>
+  </div>
+  <input type="file" id="frame-file" accept="image/png" onchange="handleFrameUpload(event)">
+
+  <div id="detecting-msg" style="display:none;font-size:13px;color:var(--muted);margin-top:16px;">⏳ 偵測中...</div>
+
+  <div class="frame-preview-wrap" id="frame-preview-wrap" style="width:100%;display:none;margin-top:16px;">
+    <div style="display:flex;gap:14px;width:100%;align-items:flex-start;">
+      <div style="position:relative;flex-shrink:0;">
+        <canvas id="detect-canvas" style="border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,0.1);max-height:260px;display:block;"></canvas>
+      </div>
+      <div style="flex:1;display:flex;flex-direction:column;gap:10px;">
+        <div class="panel-label">偵測結果</div>
+        <div id="detect-result" style="font-size:13px;color:var(--muted);"></div>
+        <div class="slot-list" id="slot-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="btn-gap"></div>
+  <button class="btn-main" id="upload-next-btn" onclick="go('s-shoot')" disabled>開始拍照 ▶</button>
+</div>
+
+<!-- ④ SHOOT -->
+<div class="screen" id="s-shoot">
+  <div class="prog-bar" id="prog-bar"></div>
+  <div class="cam-outer full-w">
+    <video id="cam-video" autoplay playsinline muted></video>
+    <canvas id="cam-canvas"></canvas>
+    <div class="flash-el" id="flash-el"></div>
+    <div class="cd-ring" id="cd-ring"></div>
+    <div id="slot-indicator" style="display:none;position:absolute;top:10px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,0.55);backdrop-filter:blur(4px);color:#fff;font-size:12px;padding:4px 12px;border-radius:999px;white-space:nowrap;"></div>
+    <div id="cam-no-access" class="cam-no-access" style="display:none;">
+      <div style="font-size:32px;">📷</div>
+      <div>請允許相機存取</div>
+    </div>
+  </div>
+  <div class="thumb-row" id="thumb-row"></div>
+  <button class="btn-main" id="shoot-btn" onclick="startSession()">開始拍攝 ▶</button>
+  <div class="btn-gap"></div>
+  <button class="btn-sub" onclick="stopCamera();go('s-upload')">← 返回</button>
+</div>
+
+<!-- ⑤ FALL -->
+<div class="screen" id="s-fall">
+  <div class="fall-title">完成了！</div>
+  <div class="fall-sub">你的拍貼出來囉 ✦</div>
+  <div class="falling-card" id="falling-card">
+    <canvas id="fall-canvas"></canvas>
+  </div>
+</div>
+
+<!-- ⑥ COMPOSE / DOWNLOAD -->
+<div class="screen" id="s-compose">
+  <div class="step-title">調整 & 下載</div>
+  <div class="step-sub" style="margin-bottom:16px;">最後微調你的拍貼</div>
+  <div class="compose-layout full-w">
+    <div class="compose-left">
+      <canvas id="compose-canvas"></canvas>
+    </div>
+    <div class="compose-right">
+      <div>
+        <div class="ctrl-label">濾鏡</div>
+        <div class="chip-row">
+          <button class="chip on" onclick="setFilter('none',this)">原色</button>
+          <button class="chip" onclick="setFilter('grayscale',this)">黑白</button>
+          <button class="chip" onclick="setFilter('sepia',this)">復古</button>
+          <button class="chip" onclick="setFilter('vivid',this)">鮮豔</button>
+          <button class="chip" onclick="setFilter('cool',this)">冷調</button>
+        </div>
+      </div>
+      <div>
+        <div class="ctrl-label">亮度 <span id="bright-val">100</span>%</div>
+        <input type="range" min="60" max="150" value="100" step="1" id="bright-slider" oninput="updateBright(this.value)">
+      </div>
+      <div>
+        <div class="ctrl-label">對比 <span id="contrast-val">100</span>%</div>
+        <input type="range" min="60" max="150" value="100" step="1" id="contrast-slider" oninput="updateContrast(this.value)">
+      </div>
+      <button class="btn-main" onclick="downloadResult()">下載拍貼 ↓</button>
+      <button class="btn-sub" onclick="resetAll()">重新開始</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── STATE ──
+let frameImg = null;
+let slots = [];       // [{x,y,w,h}] in canvas coords (normalised to editor canvas)
+let slotsNorm = [];   // [{x,y,w,h}] 0-1 relative to frame image
+let photos = [];      // dataURL per shot
+let camStream = null;
+let shotsTaken = 0;
+let sessionActive = false;
+let filterMode = 'none';
+let brightness = 100;
+let contrastVal = 100;
+
+// ── NAVIGATION ──
+function go(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  if (id === 's-shoot') setupShoot();
+  if (id === 's-fall') showFall();
+  if (id === 's-compose') setupCompose();
+}
+
+
+// ── UPLOAD + AUTO-DETECT ──
+function handleFrameUpload(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  document.getElementById('detecting-msg').style.display = 'block';
+  document.getElementById('frame-preview-wrap').style.display = 'none';
+  document.getElementById('upload-next-btn').disabled = true;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    const img = new Image();
+    img.onload = () => {
+      frameImg = img;
+      const zone = document.getElementById('upload-zone');
+      zone.classList.add('has-file');
+      zone.querySelector('.upload-icon').textContent = '✓';
+      zone.querySelector('.upload-text').innerHTML = `<strong>${file.name}</strong><br>點此重新上傳`;
+      slots = []; slotsNorm = [];
+      // slight delay so browser repaints the spinner first
+      setTimeout(detectTransparentSlots, 50);
+    };
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+function detectTransparentSlots() {
+  // Draw frame to offscreen canvas at native resolution
+  const off = document.createElement('canvas');
+  off.width = frameImg.width;
+  off.height = frameImg.height;
+  const octx = off.getContext('2d');
+  octx.drawImage(frameImg, 0, 0);
+  const { data, width, height } = octx.getImageData(0, 0, off.width, off.height);
+
+  // Build boolean grid: true = transparent (alpha < 30)
+  const ALPHA_THRESHOLD = 30;
+  const transparent = new Uint8Array(width * height);
+  for (let i = 0; i < width * height; i++) {
+    transparent[i] = data[i * 4 + 3] < ALPHA_THRESHOLD ? 1 : 0;
+  }
+
+  // Connected-component labelling (simple flood fill BFS)
+  const label = new Int32Array(width * height).fill(-1);
+  let numLabels = 0;
+  const compSizes = [];
+
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const idx = y * width + x;
+      if (!transparent[idx] || label[idx] !== -1) continue;
+      // BFS
+      const queue = [idx];
+      label[idx] = numLabels;
+      let size = 0;
+      while (queue.length) {
+        const cur = queue.shift();
+        size++;
+        const cx = cur % width, cy = Math.floor(cur / width);
+        for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+          const nx = cx+dx, ny = cy+dy;
+          if (nx<0||nx>=width||ny<0||ny>=height) continue;
+          const ni = ny*width+nx;
+          if (transparent[ni] && label[ni]===-1) { label[ni]=numLabels; queue.push(ni); }
+        }
+      }
+      compSizes.push(size);
+      numLabels++;
+    }
+  }
+
+  // Filter: keep components that are at least 0.5% of image area
+  const minArea = width * height * 0.005;
+  const validLabels = compSizes.map((s,i)=>s>=minArea?i:-1).filter(i=>i!==-1);
+
+  // Compute bounding box per valid component
+  const boxes = validLabels.map(lb => {
+    let minX=width, maxX=0, minY=height, maxY=0;
+    for (let y=0;y<height;y++) for (let x=0;x<width;x++) {
+      if (label[y*width+x]===lb) {
+        if (x<minX) minX=x; if (x>maxX) maxX=x;
+        if (y<minY) minY=y; if (y>maxY) maxY=y;
+      }
+    }
+    return { x:minX, y:minY, w:maxX-minX+1, h:maxY-minY+1 };
+  });
+
+  // Sort top-to-bottom
+  boxes.sort((a,b) => a.y - b.y);
+
+  // Store normalised slots
+  slotsNorm = boxes.map(b => ({
+    x: b.x / width, y: b.y / height, w: b.w / width, h: b.h / height
+  }));
+  slots = boxes; // pixel coords (native res)
+
+  // Draw preview with detected boxes highlighted
+  const dc = document.getElementById('detect-canvas');
+  const PREVIEW_H = 260;
+  const sc = PREVIEW_H / height;
+  dc.height = PREVIEW_H;
+  dc.width = Math.round(width * sc);
+  const dctx = dc.getContext('2d');
+  dctx.drawImage(frameImg, 0, 0, dc.width, dc.height);
+  boxes.forEach((b, i) => {
+    dctx.fillStyle = 'rgba(232,55,75,0.25)';
+    dctx.fillRect(b.x*sc, b.y*sc, b.w*sc, b.h*sc);
+    dctx.strokeStyle = '#e8374b';
+    dctx.lineWidth = 2;
+    dctx.strokeRect(b.x*sc, b.y*sc, b.w*sc, b.h*sc);
+    dctx.fillStyle = '#e8374b';
+    dctx.beginPath();
+    dctx.arc(b.x*sc+12, b.y*sc+12, 10, 0, Math.PI*2);
+    dctx.fill();
+    dctx.fillStyle = '#fff';
+    dctx.font = 'bold 11px sans-serif';
+    dctx.textAlign = 'center';
+    dctx.textBaseline = 'middle';
+    dctx.fillText(i+1, b.x*sc+12, b.y*sc+12);
+  });
+
+  // Update UI
+  document.getElementById('detecting-msg').style.display = 'none';
+  document.getElementById('frame-preview-wrap').style.display = 'block';
+  const res = document.getElementById('detect-result');
+  const list = document.getElementById('slot-list');
+  if (boxes.length === 0) {
+    res.textContent = '未偵測到透明區域，請確認 PNG 有透明的照片格子';
+    res.style.color = '#e8374b';
+    list.innerHTML = '';
+    document.getElementById('upload-next-btn').disabled = true;
+  } else {
+    res.textContent = `✓ 偵測到 ${boxes.length} 個格子`;
+    res.style.color = '#2e7d32';
+    list.innerHTML = boxes.map((b,i) => `
+      <div class="slot-item">
+        <div class="slot-item-num">${i+1}</div>
+        <div class="slot-item-info">${b.w}×${b.h} px</div>
+      </div>
+    `).join('');
+    document.getElementById('upload-next-btn').disabled = false;
+  }
+}
+
+// ── SHOOT ──
+function setupShoot() {
+  photos = Array(slots.length).fill(null);
+  shotsTaken = 0;
+  sessionActive = false;
+
+  const prog = document.getElementById('prog-bar');
+  prog.innerHTML = slots.map((_, i) => `<div class="prog-pip" id="pp-${i}"></div>`).join('');
+
+  const thumbs = document.getElementById('thumb-row');
+  thumbs.innerHTML = slots.map((_, i) => `<div class="thumb-cell" id="th-${i}">${i + 1}</div>`).join('');
+
+  document.getElementById('shoot-btn').disabled = false;
+  document.getElementById('shoot-btn').textContent = '開始拍攝 ▶';
+
+  startCamera();
+}
+
+async function startCamera() {
+  try {
+    camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: 1280, height: 960 }, audio: false });
+    const v = document.getElementById('cam-video');
+    v.srcObject = camStream;
+    v.style.display = 'block';
+    document.getElementById('cam-no-access').style.display = 'none';
+  } catch {
+    document.getElementById('cam-video').style.display = 'none';
+    document.getElementById('cam-no-access').style.display = 'flex';
+  }
+}
+
+function stopCamera() {
+  if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; }
+}
+
+function startSession() {
+  if (sessionActive) return;
+  sessionActive = true;
+  document.getElementById('shoot-btn').disabled = true;
+  shootNext();
+}
+
+function shootNext() {
+  if (shotsTaken >= slots.length) {
+    sessionActive = false;
+    stopCamera();
+    document.getElementById('slot-indicator').style.display = 'none';
+    setTimeout(() => go('s-fall'), 300);
+    return;
+  }
+  document.getElementById(`pp-${shotsTaken}`)?.classList.add('active');
+  document.getElementById(`th-${shotsTaken}`)?.classList.add('active');
+
+  // Show slot indicator
+  const sn = slotsNorm[shotsTaken];
+  const ratio = sn ? `${Math.round(sn.w/sn.h*100)/100}:1 比例` : '';
+  const ind = document.getElementById('slot-indicator');
+  ind.style.display = 'block';
+  ind.textContent = `第 ${shotsTaken+1} 格 / 共 ${slots.length} 格　${ratio}`;
+
+  const cd = document.getElementById('cd-ring');
+  cd.style.display = 'flex';
+  let c = 3; cd.textContent = c;
+  const iv = setInterval(() => {
+    c--;
+    if (c <= 0) { clearInterval(iv); cd.style.display = 'none'; snap(); }
+    else cd.textContent = c;
+  }, 1000);
+}
+
+function snap() {
+  const fl = document.getElementById('flash-el');
+  fl.style.opacity = '1';
+  setTimeout(() => fl.style.opacity = '0', 120);
+
+  const v = document.getElementById('cam-video');
+  const vw = v.videoWidth || 640;
+  const vh = v.videoHeight || 480;
+
+  // get the slot ratio for THIS shot
+  const sn = slotsNorm[shotsTaken];
+  const slotRatio = sn ? (sn.w / sn.h) : (4 / 3);
+
+  // crop from centre of video to match slot ratio exactly
+  let sx, sy, sw, sh;
+  const camRatio = vw / vh;
+  if (camRatio > slotRatio) {
+    // video is wider than slot → crop sides
+    sh = vh;
+    sw = Math.round(vh * slotRatio);
+    sx = Math.round((vw - sw) / 2);
+    sy = 0;
+  } else {
+    // video is taller than slot → crop top/bottom
+    sw = vw;
+    sh = Math.round(vw / slotRatio);
+    sx = 0;
+    sy = Math.round((vh - sh) / 2);
+  }
+
+  // draw cropped + mirror onto canvas
+  const c = document.getElementById('cam-canvas');
+  c.width = sw;
+  c.height = sh;
+  const ctx = c.getContext('2d');
+  ctx.save();
+  ctx.scale(-1, 1);
+  ctx.drawImage(v, sx, sy, sw, sh, -sw, 0, sw, sh);
+  ctx.restore();
+  photos[shotsTaken] = c.toDataURL('image/jpeg', 0.93);
+
+  const th = document.getElementById(`th-${shotsTaken}`);
+  if (th) { th.innerHTML = `<img src="${photos[shotsTaken]}">`; th.classList.remove('active'); }
+  document.getElementById(`pp-${shotsTaken}`)?.classList.replace('active', 'done');
+
+  shotsTaken++;
+  setTimeout(shootNext, 700);
+}
+
+// ── FALL ──
+function showFall() {
+  const card = document.getElementById('falling-card');
+  card.classList.remove('drop');
+
+  const fc = document.getElementById('fall-canvas');
+  const FW = 180;
+  const scale = FW / frameImg.width;
+  fc.width = FW;
+  fc.height = Math.round(frameImg.height * scale);
+  const ctx = fc.getContext('2d');
+
+  // draw photos in slots — already pre-cropped to slot ratio, fill exactly
+  const promises = photos.map((url, i) => new Promise(res => {
+    if (!url) return res();
+    const img = new Image();
+    img.onload = () => {
+      const sn = slotsNorm[i];
+      if (!sn) return res();
+      const dx = sn.x * fc.width, dy = sn.y * fc.height;
+      const dw = sn.w * fc.width, dh = sn.h * fc.height;
+      ctx.drawImage(img, 0, 0, img.width, img.height, dx, dy, dw, dh);
+      res();
+    };
+    img.src = url;
+  }));
+
+  Promise.all(promises).then(() => {
+    ctx.drawImage(frameImg, 0, 0, fc.width, fc.height);
+    void card.offsetWidth;
+    card.classList.add('drop');
+    setTimeout(() => go('s-compose'), 2200);
+  });
+}
+
+// ── COMPOSE ──
+let compositeData = null; // ImageData of merged result at full res
+
+function setupCompose() {
+  renderCompose();
+}
+
+function renderCompose() {
+  const CC = document.getElementById('compose-canvas');
+  const MAX_H = 420;
+  const scale = MAX_H / frameImg.height;
+  CC.height = MAX_H;
+  CC.width = Math.round(frameImg.width * scale);
+  const ctx = CC.getContext('2d');
+  ctx.clearRect(0, 0, CC.width, CC.height);
+
+  applyCanvasFilter(ctx, CC.width, CC.height);
+
+  const promises = photos.map((url, i) => new Promise(res => {
+    if (!url) return res();
+    const img = new Image();
+    img.onload = () => {
+      const sn = slotsNorm[i];
+      if (!sn) return res();
+      const dx = sn.x * CC.width, dy = sn.y * CC.height;
+      const dw = sn.w * CC.width, dh = sn.h * CC.height;
+      // photo is already pre-cropped to slot ratio — fill exactly
+      ctx.save();
+      ctx.filter = buildFilterStr();
+      ctx.drawImage(img, 0, 0, img.width, img.height, dx, dy, dw, dh);
+      ctx.restore();
+      res();
+    };
+    img.src = url;
+  }));
+
+  Promise.all(promises).then(() => {
+    ctx.drawImage(frameImg, 0, 0, CC.width, CC.height);
+  });
+}
+
+function applyCanvasFilter(ctx, w, h) { /* placeholder for bg effects */ }
+
+function buildFilterStr() {
+  const b = brightness / 100;
+  const c = contrastVal / 100;
+  switch (filterMode) {
+    case 'grayscale': return `grayscale(100%) brightness(${b}) contrast(${c})`;
+    case 'sepia': return `sepia(70%) brightness(${b}) contrast(${c})`;
+    case 'vivid': return `saturate(150%) brightness(${b}) contrast(${c})`;
+    case 'cool': return `hue-rotate(20deg) saturate(80%) brightness(${b}) contrast(${c})`;
+    default: return `brightness(${b}) contrast(${c})`;
+  }
+}
+
+function setFilter(mode, btn) {
+  filterMode = mode;
+  document.querySelectorAll('.chip').forEach(c => c.classList.remove('on'));
+  btn.classList.add('on');
+  renderCompose();
+}
+
+function updateBright(v) {
+  brightness = parseInt(v);
+  document.getElementById('bright-val').textContent = v;
+  renderCompose();
+}
+
+function updateContrast(v) {
+  contrastVal = parseInt(v);
+  document.getElementById('contrast-val').textContent = v;
+  renderCompose();
+}
+
+// ── DOWNLOAD ──
+function downloadResult() {
+  // render at full resolution
+  const FC = document.createElement('canvas');
+  FC.width = frameImg.width;
+  FC.height = frameImg.height;
+  const ctx = FC.getContext('2d');
+
+  const promises = photos.map((url, i) => new Promise(res => {
+    if (!url) return res();
+    const img = new Image();
+    img.onload = () => {
+      const sn = slotsNorm[i];
+      if (!sn) return res();
+      const dx = sn.x * FC.width, dy = sn.y * FC.height;
+      const dw = sn.w * FC.width, dh = sn.h * FC.height;
+      // photo pre-cropped to slot ratio — fill exactly, no cover-fit needed
+      ctx.save();
+      ctx.filter = buildFilterStr();
+      ctx.drawImage(img, 0, 0, img.width, img.height, dx, dy, dw, dh);
+      ctx.restore();
+      res();
+    };
+    img.src = url;
+  }));
+
+  Promise.all(promises).then(() => {
+    ctx.drawImage(frameImg, 0, 0, FC.width, FC.height);
+    FC.toBlob(blob => {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `拍貼_${Date.now()}.png`;
+      a.click();
+    }, 'image/png');
+  });
+}
+
+// ── RESET ──
+function resetAll() {
+  frameImg = null; slots = []; slotsNorm = []; photos = [];
+  shotsTaken = 0; sessionActive = false;
+  filterMode = 'none'; brightness = 100; contrastVal = 100;
+  document.getElementById('upload-next-btn').disabled = true;
+  document.getElementById('upload-zone').classList.remove('has-file');
+  document.getElementById('upload-zone').querySelector('.upload-icon').textContent = '🖼️';
+  document.getElementById('upload-zone').querySelector('.upload-text').innerHTML = '<strong>點此上傳 PNG 相框</strong><br>建議尺寸 900 × 1200px，透明背景';
+  document.getElementById('frame-preview-wrap').style.display = 'none';
+  document.getElementById('frame-file').value = '';
+  go('s-start');
+}
+</script>
+</body>
+</html>
